@@ -477,6 +477,14 @@
           </button>
           <button onclick="setContext('personal')" data-ctx="personal" class="segmented-btn px-2.5 sm:px-3.5 py-1.5 flex items-center gap-1.5">
             <i data-lucide="user" class="w-3.5 h-3.5 hidden sm:inline"></i>
+            <span>Pessoal</span>
+          </button>
+          <button onclick="setContext('business')" data-ctx="business" class="segmented-btn px-2.5 sm:px-3.5 py-1.5 flex items-center gap-1.5">
+            <i data-lucide="briefcase" class="w-3.5 h-3.5 hidden sm:inline"></i>
+            <span>Profissional</span>
+          </button>
+        </div>
+
         <!-- Ações Direita (Tema + Conta Mobile + Novo Lançamento Mobile) -->
         <div class="flex items-center gap-2 shrink-0">
           <!-- Status Nuvem + Sair (Mobile) -->
@@ -1374,6 +1382,72 @@
     let categoryChartInstance = null;
 
     /* ----------------------------------------------------------------------
+       2. FUNÇÕES UTILITÁRIAS (CORES, FORMATAÇÃO, DATAS E SEGURANÇA)
+       ---------------------------------------------------------------------- */
+    function pad2(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function toISODate(dt) {
+      return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+    }
+
+    function formatDateBR(isoStr) {
+      if (!isoStr || typeof isoStr !== 'string') return '';
+      const parts = isoStr.split('-');
+      if (parts.length !== 3) return isoStr;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function formatBRL(value) {
+      const num = Number(value) || 0;
+      return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function generateId(prefix = 'id') {
+      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function escapeHTML(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function isValidHex(hex) {
+      return typeof hex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(hex.trim());
+    }
+
+    function hexToRgb(hex) {
+      const clean = isValidHex(hex) ? hex.trim().slice(1) : '09090B';
+      return {
+        r: parseInt(clean.slice(0, 2), 16),
+        g: parseInt(clean.slice(2, 4), 16),
+        b: parseInt(clean.slice(4, 6), 16)
+      };
+    }
+
+    function getLuminance(hex) {
+      const { r, g, b } = hexToRgb(hex);
+      return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    }
+
+    function adjustHex(hex, amount) {
+      const { r, g, b } = hexToRgb(hex);
+      const clamp = v => Math.max(0, Math.min(255, v));
+      const toHex = v => clamp(v).toString(16).padStart(2, '0');
+      return `#${toHex(r + amount)}${toHex(g + amount)}${toHex(b + amount)}`;
+    }
+
+    function hexWithAlpha(hex, alpha = 0.15) {
+      const { r, g, b } = hexToRgb(hex);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    /* ----------------------------------------------------------------------
        3. PERSISTÊNCIA EM LOCALSTORAGE, SUPABASE & DADOS DE EXEMPLO
        ---------------------------------------------------------------------- */
     function saveState(skipCloudSync = false) {
@@ -1628,7 +1702,7 @@
         const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME);
         if (savedTheme) state.theme = { ...DEFAULT_THEME, ...JSON.parse(savedTheme) };
       } catch (_) {}
-      applyTheme(false);
+      applyTheme(false, false);
       updatePeriodLabel();
 
       if (supabaseClient) {
@@ -1728,7 +1802,7 @@
     /* ----------------------------------------------------------------------
        4. SISTEMA COMPLETO DE PERSONALIZAÇÃO DE TEMA EM TEMPO REAL
        ---------------------------------------------------------------------- */
-    function applyTheme(updateCharts = true) {
+    function applyTheme(updateCharts = true, persist = true) {
       const t = state.theme;
       const root = document.documentElement;
       const isLightBg = getLuminance(t.bgBase) > 0.55;
@@ -1772,7 +1846,7 @@
       root.style.setProperty('--radius-lg', radius.lg);
 
       syncThemeControlsUI();
-      saveState();
+      if (persist) saveState();
 
       if (updateCharts && state.view === 'dashboard') {
         renderCharts();
